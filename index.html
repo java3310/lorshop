@@ -69,9 +69,33 @@ if(mode==='signup'&&!result.data.session){$('authMessage').textContent='Cuenta c
 $('authMessage').textContent='Sesión iniciada correctamente.';closeAuth();await refreshSession();};
 $('logout').onclick=async()=>{await supabase.auth.signOut();$('adminPanel').style.display='none';};
 $('adminClose').onclick=()=>$('adminPanel').style.display='none';
-async function refreshSession(){const {data:{user}}=await supabase.auth.getUser();currentUser=user;isAdmin=false;
-$('loginOpen').hidden=!!user;$('logout').hidden=!user;$('userLabel').textContent=user?user.email:'';
-if(user){const {data,error}=await supabase.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();isAdmin=!!data&&!error;if(isAdmin){$('adminOpen')?.remove();const b=document.createElement('button');b.className='btn';b.id='adminOpen';b.textContent='Administrar tienda';b.onclick=()=>$('adminPanel').style.display='block';$('logout').before(b);await loadProducts();await loadAdminProducts();}}
+const ADMIN_UID = '7910b6d6-68d3-4e2d-aed9-6e0acc27fed7';
+
+async function refreshSession(){
+  const {data:{user}, error:sessionError} = await supabase.auth.getUser();
+  if(sessionError) console.error('Error obteniendo sesión:', sessionError);
+  currentUser = user;
+  isAdmin = !!user && user.id === ADMIN_UID;
+
+  $('loginOpen').hidden = !!user;
+  $('logout').hidden = !user;
+  $('userLabel').textContent = user ? user.email : '';
+
+  // El UID identifica la cuenta administradora. Mantén las políticas RLS
+  // de Supabase activas para proteger las operaciones sobre los datos.
+  $('adminOpen')?.remove();
+  if (isAdmin) {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.id = 'adminOpen';
+    b.textContent = 'Administrar tienda';
+    b.onclick = () => $('adminPanel').style.display = 'block';
+    $('logout').before(b);
+    await loadProducts();
+    await loadAdminProducts();
+  } else if (user) {
+    console.warn('La sesión no corresponde al UID administrador configurado:', user.id);
+  }
 }
 async function loadProducts(){const {data,error}=await supabase.from('products').select('*').eq('published',true).order('created_at',{ascending:false});if(error){$('empty').textContent='No se pudieron cargar los productos. Comprueba la configuración de la base de datos.';return;}
 $('products').innerHTML='';$('empty').hidden=!!data?.length;(data||[]).forEach(p=>{const el=document.createElement('article');el.className='product';const img=p.image_url?`<img src="${esc(p.image_url)}" alt="">`:'<div style="height:190px;background:#f5f5f5;display:grid;place-items:center;color:#aaa">LORSHOP</div>';el.innerHTML=`${img}<div class="product-info"><h3>${esc(p.name)}</h3><div class="price">${Number(p.price).toFixed(2)} €</div><p class="muted">${esc(p.description||'')}</p></div>`;$('products').appendChild(el);});}
