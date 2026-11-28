@@ -165,12 +165,32 @@ $('checkoutInfo').onclick=async()=>{
     const {data,error}=await supabase.functions.invoke('create-checkout-session',{
       body:{cart:cart.map(item=>({id:String(item.id),quantity:item.quantity}))}
     });
-    if(error) throw error;
+
+    if(error){
+      let details=error.message || 'La función de pago ha devuelto un error.';
+      if(error.context){
+        try{
+          const response=await error.context.clone().json();
+          details=response.error || response.message || details;
+          if(response.codigo) details += ' | Código: '+response.codigo;
+          if(response.tipo) details += ' | Tipo: '+response.tipo;
+          if(response.solicitados!==undefined) details += ' | Productos solicitados: '+response.solicitados;
+          if(response.encontrados!==undefined) details += ' | Productos encontrados: '+response.encontrados;
+        }catch(_){
+          try{
+            const raw=await error.context.clone().text();
+            if(raw) details += ' | Detalle: '+raw.slice(0,500);
+          }catch(__){}
+        }
+      }
+      throw new Error(details);
+    }
+
     if(!data?.url) throw new Error(data?.error||'Stripe no ha devuelto el enlace de pago.');
     window.location.assign(data.url);
   }catch(error){
     console.error('Error iniciando el pago:',error);
-    alert('No se ha podido iniciar el pago. '+(error?.message||'Comprueba la configuración de Stripe y vuelve a intentarlo.'));
+    alert('Error al iniciar el pago: '+(error?.message||'Error desconocido'));
     button.disabled=false;
     button.textContent='Continuar';
   }
